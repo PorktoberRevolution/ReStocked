@@ -61,8 +61,20 @@ namespace Restock
 
             if (HighLogic.LoadedSceneIsEditor || HighLogic.LoadedSceneIsFlight) return;
 
+            ResolveModelReferences();
+        }
+
+
+        // Resolves the mask/body transforms and the depth shader from the live part's model.
+        // Kept separate from OnLoad so it can be re-run on demand: OnLoad only ever fires at
+        // prefab-compile time (it early-returns in flight/editor), so a part instance whose
+        // model is torn down and rebuilt at runtime - via a vessel reload, a part variant, or
+        // a B9PartSwitch subtype change - would otherwise keep holding the now-destroyed
+        // transforms that were captured against the prefab.
+        private void ResolveModelReferences()
+        {
             this.maskTransformObjects = base.part.FindModelTransforms(maskTransform);
-            if (this.maskTransformObjects.Length == 0 || this.maskTransformObjects == null)
+            if (this.maskTransformObjects == null || this.maskTransformObjects.Length == 0)
             {
                 this.LogError($"Can't find transform {maskTransform}");
                 return;
@@ -91,6 +103,36 @@ namespace Restock
         }
 
 
+        // Re-resolves the cached model references when they are missing or have been
+        // invalidated. Unity's overloaded equality treats a destroyed object as == null, so
+        // this also catches transforms whose backing GameObject was destroyed by a model
+        // rebuild after they were first captured.
+        private void EnsureModelReferences()
+        {
+            if (depthShader != null
+                && bodyTransformObject != null
+                && maskTransformObjects != null
+                && maskTransformObjects.Length > 0
+                && !HasMissingTransform(maskTransformObjects))
+            {
+                return;
+            }
+
+            ResolveModelReferences();
+        }
+
+
+        private static bool HasMissingTransform(Transform[] transforms)
+        {
+            for (var i = 0; i < transforms.Length; i++)
+            {
+                if (transforms[i] == null) return true;
+            }
+
+            return false;
+        }
+
+
         public void OnVariantApplied(Part appliedPart, PartVariant variant)
         {
             // I dont know why changing part variants resets all the materials to their as-loaded state, but it does
@@ -106,10 +148,22 @@ namespace Restock
 
         private void UpdateAllMaterials()
         {
+            EnsureModelReferences();
+
+            // If the references still could not be resolved (e.g. the model is mid-rebuild
+            // this frame) there is nothing safe to update - skip instead of throwing inside
+            // OnStart, which is what produced the "ModuleRestockDepthMask threw during
+            // OnStart: NullReferenceException" spam.
+            if (bodyTransformObject == null || maskTransformObjects == null || depthShader == null)
+            {
+                return;
+            }
+
             var renderers = bodyTransformObject.GetComponentsInChildren<Renderer>(true);
 
             foreach (var renderer in renderers)
             {
+                if (renderer == null || renderer.material == null) continue;
                 var queue = renderer.material.renderQueue;
                 if (queue <= maskRenderQueue) continue;
                 queue = meshRenderQueue + ((queue - 2000) / 2);
@@ -118,7 +172,9 @@ namespace Restock
 
             foreach (var maskObject in maskTransformObjects)
             {
+                if (maskObject == null) continue;
                 var renderer = maskObject.GetComponent<Renderer>();
+                if (renderer == null || renderer.material == null) continue;
                 renderer.material.shader = depthShader;
                 renderer.material.renderQueue = maskRenderQueue;
             }
