@@ -79,27 +79,34 @@ namespace Restock
             {
                 return new Mesh();
             }
-            var girderMesh = new Mesh();    
+            var girderMesh = new Mesh();
             if (length > _girderSegments)
             {
+                var vertices = girderSegmentMesh.vertices;
+                var triangles = girderSegmentMesh.triangles;
+                var tangents = girderSegmentMesh.tangents;
+                var colors32 = girderSegmentMesh.colors32;
+                var normals = girderSegmentMesh.normals;
+                var uvs = girderSegmentMesh.uv;
+
                 for (int i = _girderSegments; i < length ; i++)
                 {
                     var offset = Vector3.down * _girderSegmentHeight * i;
                     var indexOffset = _girderVertCount * i;
                     for (int v = 0; v < _girderVertCount; v++)
                     {
-                        _girderVerts.Add(girderSegmentMesh.vertices[v] + offset);
+                        _girderVerts.Add(vertices[v] + offset);
                     }
 
-                    _girderNormals.AddRange(girderSegmentMesh.normals);
-                    _girderUVs.AddRange(girderSegmentMesh.uv);
+                    _girderNormals.AddRange(normals);
+                    _girderUVs.AddRange(uvs);
 
-                    if (_girderHasTangents) _girderTangents.AddRange(girderSegmentMesh.tangents);
-                    if (_girderHasColors) _girderColors.AddRange(girderSegmentMesh.colors32);
+                    if (_girderHasTangents) _girderTangents.AddRange(tangents);
+                    if (_girderHasColors) _girderColors.AddRange(colors32);
 
                     for (int t = 0; t < _girderTriCount; t++)
                     {
-                        _girderTris.Add(girderSegmentMesh.triangles[t] + indexOffset);
+                        _girderTris.Add(triangles[t] + indexOffset);
                     }
                 }
             }
